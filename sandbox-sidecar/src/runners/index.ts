@@ -1,11 +1,15 @@
 import { AppConfig } from "../config.js";
 import { SandboxRunner } from "./types.js";
 import { E2BSandboxRunner } from "./e2bRunner.js";
+import { BoxdSandboxRunner } from "./boxdRunner.js";
 
 export function createRunner(config: AppConfig): SandboxRunner {
-  if (config.runner !== "e2b") {
-    throw new Error("Only E2B runner is supported. Set SANDBOX_RUNNER=e2b");
+  switch (config.runner) {
+    case "e2b":
+      return new E2BSandboxRunner(config.e2b);
+    case "boxd":
+      return new BoxdSandboxRunner(config.boxd);
+    default:
+      throw new Error(`Unsupported SANDBOX_RUNNER "${config.runner}". Use e2b or boxd`);
   }
-  return new E2BSandboxRunner(config.e2b);
 }
-
