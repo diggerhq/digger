@@ -6,9 +6,12 @@
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "build": "tsc -p tsconfig.json",
-    "start": "node dist/index.js"
+    "start": "node dist/index.js",
+    "test": "NODE_ENV=production LOG_LEVEL=silent tsx --test test/*.test.ts",
+    "smoke:boxd": "tsx test/boxd.smoke.ts"
   },
   "dependencies": {
+    "@boxd-sh/sdk": "^0.3.7",
     "@e2b/code-interpreter": "^1.0.2",
     "cors": "^2.8.5",
     "dotenv": "^16.4.5",

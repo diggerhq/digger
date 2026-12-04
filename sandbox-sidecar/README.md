@@ -57,9 +57,17 @@ helm install taco-sidecar diggerhq/taco-sidecar
 | Variable | Description |
 | --- | --- |
 | `PORT` | HTTP port for the sidecar (default `9100`). |
-| `SANDBOX_RUNNER` | Must be `e2b`. |
-| `E2B_API_KEY` | Required. Your E2B API key. |
-| `E2B_BAREBONES_TEMPLATE_ID` | Required. Fallback template ID for runtime installation. |
+| `SANDBOX_RUNNER` | `e2b` (default) or `boxd`. |
+| `E2B_API_KEY` | Required with `e2b`. Your E2B API key. |
+| `E2B_BAREBONES_TEMPLATE_ID` | Required with `e2b`. Fallback template ID for runtime installation. |
+| `BOXD_API_KEY` | Required with `boxd`. Your boxd API key. |
+| `BOXD_ORG` | Optional. boxd org (name or id) to create machines in. |
+| `BOXD_REGION` | Optional. Region for the machines, e.g. `fra` or `nyc`. |
+| `BOXD_SNAPSHOT` | Optional. Snapshot to start each machine from, e.g. one with Terraform/OpenTofu installed. |
+| `BOXD_VCPU`, `BOXD_MEMORY` | Optional. Machine size, e.g. `4` and `16G`. Ignored with `BOXD_SNAPSHOT`. |
+| `BOXD_LABELS` | Optional. Extra machine labels, `key=value,key=value`. |
+| `BOXD_NAME_PREFIX` | Optional. Machine name prefix (default `opentaco-`). |
+| `BOXD_JOB_TIMEOUT_SECONDS` | Optional. Limit for a whole job (default `1500`, at most `86400`). Keep it a few minutes below statesman's `OPENTACO_E2B_POLL_TIMEOUT` (default 30 minutes). |
 
 ### Terraform/OpenTofu Version Selection
 
@@ -81,6 +89,33 @@ Users specify the version when creating a unit in the UI (defaults to 1.5.7).
 The sidecar uses E2B sandboxes for secure, isolated Terraform/OpenTofu execution.
 Each run creates an ephemeral sandbox, executes the IaC commands, and returns
 results. Sandboxes are automatically cleaned up after execution.
+
+### boxd Runner
+
+With `SANDBOX_RUNNER=boxd` the sidecar runs each job in a fresh
+[boxd](https://boxd.sh/?ref=digger) machine (a full Ubuntu VM), created with
+`isolated: true` so it can't reach your other machines. The runner installs the
+requested Terraform/OpenTofu version from the official release zip unless the
+machine already has it, runs the commands, and deletes the machine when the job
+ends, also when it fails. Each machine also gets a delete-after timer of the
+job limit plus 10 minutes, so it goes away even if the sidecar is killed
+mid-run. Machines carry the labels `managed-by=opentaco-sidecar` and
+`opentaco-job=<job id>`.
+
+To skip the install, start from a snapshot (`BOXD_SNAPSHOT`) whose
+`terraform` or `tofu` on `PATH` is the version your units use. Other versions
+are still installed at runtime. Build the snapshot on a fresh isolated machine
+with nothing else on it: every job runs user Terraform on a copy of it.
+
+```bash
+docker run -p 9100:9100 \
+  -e SANDBOX_RUNNER=boxd \
+  -e BOXD_API_KEY=your-api-key \
+  sandbox-sidecar:latest
+```
+
+Statesman talks to the sidecar the same way for both runners: keep
+`OPENTACO_SANDBOX_PROVIDER=e2b` and point `OPENTACO_E2B_SIDECAR_URL` at the sidecar.
 
 ## API Surface
 
@@ -118,6 +153,10 @@ failure, `error` contains the reason string. A `failed` response never includes
 `result`.
 
 ## Development Notes
+
+- `npm test` runs the unit tests. `BOXD_E2E=1 BOXD_API_KEY=... npm run smoke:boxd`
+  runs real plan, apply and destroy jobs through the boxd runner (it creates and
+  deletes 7 machines).
 
 - This package intentionally keeps job state in-memory. Use a persistent store
   (Redis, Postgres) before running multiple replicas.
