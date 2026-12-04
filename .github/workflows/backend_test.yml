@@ -21,14 +21,9 @@ jobs:
       - name: Check out code into the Go module directory
         uses: actions/checkout@v7
 
-      - name: Test that the docker image still builds successfully
-        uses: depot/setup-action@v1
-      
-      - name: Build Docker image with Depot
-        uses: depot/build-push-action@v1
+      - name: Build Docker image
+        uses: docker/build-push-action@v7
         with:
-          project: f11hp4hlmg
-          token: ${{ secrets.DEPOT_TOKEN }}
           context: .
           file: ./Dockerfile_backend
           push: false
