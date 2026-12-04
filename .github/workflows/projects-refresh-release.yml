@@ -28,6 +28,9 @@ jobs:
           VERSION="${TAG##*/}"          # v1.2.3
           echo "version=$VERSION" >> $GITHUB_OUTPUT
 
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v4
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
 
@@ -49,12 +52,9 @@ jobs:
             type=raw,value=latest
 
 
-      - uses: depot/setup-action@v1
       - name: Build projects-refresh image (no push)
-        uses: depot/build-push-action@v1
+        uses: docker/build-push-action@v7
         with:
-          project: p9zgmm1k3n
-          token: ${{ secrets.DEPOT_TOKEN }}
           context: .
           file: ./Dockerfile_bg_projects_refresh
           push: true
