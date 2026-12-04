@@ -24,6 +24,9 @@ jobs:
           VERSION="${TAG##*/}"              # v0.1.0.0
           echo "version=$VERSION" >> $GITHUB_OUTPUT
 
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v4
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
 
@@ -44,11 +47,8 @@ jobs:
             type=ref,event=tag
             type=raw,value=latest
 
-      - uses: depot/setup-action@v1
-      - uses: depot/build-push-action@v1
+      - uses: docker/build-push-action@v7
         with:
-          project: 43l6gkbwqm
-          token: ${{ secrets.DEPOT_TOKEN }}
           context: ./sandbox-sidecar
           file: ./sandbox-sidecar/Dockerfile_sidecar
           push: true
