@@ -2,6 +2,7 @@ package controllers
 
 import (
 	"encoding/json"
+	"net/http"
 	"os"
 	"strings"
 	"testing"
@@ -704,6 +705,44 @@ func TestGithubHandleIssueCommentEvent(t *testing.T) {
 
 	jobs, err := models.DB.GetPendingParentDiggerJobs(nil)
 	assert.Equal(t, 0, len(jobs))
+}
+
+func TestGetDiggerConfigForClosedPullRequestWithDeletedHead(t *testing.T) {
+	teardownSuite, _ := setupSuite(t)
+	defer teardownSuite(t)
+
+	var payload github.IssueCommentEvent
+	if err := json.Unmarshal([]byte(issueCommentPayload), &payload); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("DIGGER_CONFIG_REPO_CACHE_ENABLED", "0")
+
+	client := mock.NewMockedHTTPClient(
+		mock.WithRequestMatch(
+			mock.GetReposPullsByOwnerByRepoByPullNumber,
+			github.PullRequest{
+				State:  github.String("closed"),
+				Merged: github.Bool(false),
+				Head:   &github.PullRequestBranch{Ref: github.String("closed-branch")},
+			},
+		),
+		mock.WithRequestMatch(mock.GetReposPullsFilesByOwnerByRepoByPullNumber, []github.CommitFile{
+			{Filename: github.String("README.md")},
+		}),
+		mock.WithRequestMatchHandler(
+			mock.GetReposBranchesByOwnerByRepoByBranch,
+			http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				http.Error(w, "Not Found", http.StatusNotFound)
+			}),
+		),
+	)
+	gh := &utils.DiggerGithubClientMockProvider{MockedHTTPClient: client}
+
+	_, _, _, _, _, _, _, err := getDiggerConfigForPR(
+		gh, 0, nil, payload.Installation.GetID(), "diggerhq/github-job-scheduler",
+		"diggerhq", "github-job-scheduler", "", 1,
+	)
+	assert.ErrorIs(t, err, ErrClosedPullRequestBranchNotFound)
 }
 
 func TestJobsTreeWithOneJobsAndTwoProjects(t *testing.T) {

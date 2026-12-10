@@ -129,8 +129,8 @@ func handlePullRequestEvent(gh utils.GithubClientProvider, payload *github.PullR
 
 	diggerYmlStr, ghService, config, projectsGraph, _, _, changedFiles, err := getDiggerConfigForPR(gh, organisationId, prLabelsStr, installationId, repoFullName, repoOwner, repoName, cloneURL, prNumber)
 	if err != nil {
-		if errors.Is(err, ErrBranchNotFoundPostMerge) {
-			slog.Info("Branch deleted post-merge, no action needed",
+		if errors.Is(err, ErrClosedPullRequestBranchNotFound) {
+			slog.Info("Head branch deleted for closed PR, no action needed",
 				"prNumber", prNumber,
 				"repoFullName", repoFullName,
 			)
