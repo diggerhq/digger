@@ -360,7 +360,7 @@ The state backend service manages Terraform state storage and querying.
 </ParamField>
 
 <ParamField path="GITHUB_WEBHOOK_SECRET" type="string" required>
-  Webhook secret for verifying GitHub webhook signatures
+  Webhook secret for verifying GitHub webhook signatures. Must match the secret set on your GitHub App. Since v0.6.157 the backend rejects all GitHub webhooks when this is empty.
 </ParamField>
 
 <ParamField path="GITHUB_ORG" type="string">
