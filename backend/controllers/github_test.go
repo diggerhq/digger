@@ -589,7 +589,7 @@ func setupSuite(tb testing.TB) (func(tb testing.TB), *models.Database) {
 	// migrate tables
 	err = gdb.AutoMigrate(&models.Policy{}, &models.Organisation{}, &models.Repo{}, &models.Project{}, &models.Token{},
 		&models.User{}, &models.ProjectRun{}, &models.GithubAppInstallation{}, &models.VCSConnection{}, &models.GithubAppInstallationLink{},
-		&models.GithubDiggerJobLink{}, &models.DiggerJob{}, &models.DiggerJobParentLink{}, &models.JobToken{})
+		&models.GithubDiggerJobLink{}, &models.DiggerJob{}, &models.DiggerJobParentLink{}, &models.JobToken{}, &models.DiggerLock{})
 	if err != nil {
 		panic(err)
 	}
@@ -707,25 +707,43 @@ func TestGithubHandleIssueCommentEvent(t *testing.T) {
 	assert.Equal(t, 0, len(jobs))
 }
 
-func TestGetDiggerConfigForClosedPullRequestWithDeletedHead(t *testing.T) {
+func TestClosedPullRequestWithDeletedHeadReleasesItsLocks(t *testing.T) {
 	teardownSuite, _ := setupSuite(t)
 	defer teardownSuite(t)
+	t.Setenv("DIGGER_CONFIG_REPO_CACHE_ENABLED", "0")
+	t.Setenv("DIGGER_REPORT_BEFORE_LOADING_CONFIG", "0")
 
-	var payload github.IssueCommentEvent
-	if err := json.Unmarshal([]byte(issueCommentPayload), &payload); err != nil {
+	var source github.IssueCommentEvent
+	if err := json.Unmarshal([]byte(issueCommentPayload), &source); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("DIGGER_CONFIG_REPO_CACHE_ENABLED", "0")
+	source.Repo.CloneURL = github.String("")
+	link, err := models.DB.GetGithubAppInstallationLink(source.Installation.GetID())
+	if err != nil || link == nil {
+		t.Fatalf("could not get test installation link: %v", err)
+	}
 
+	repo := source.Repo.GetFullName()
+	resource := repo + "#dev"
+	locks := map[string]int{
+		resource:             1,
+		repo + "#prod":       2,
+		repo + "-backup#dev": 1,
+	}
+	for lockResource, prNumber := range locks {
+		if _, err := models.DB.CreateDiggerLock(lockResource, prNumber, link.OrganisationId); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	pr := &github.PullRequest{
+		Number: github.Int(1),
+		State:  github.String("closed"),
+		Merged: github.Bool(false),
+		Head:   &github.PullRequestBranch{Ref: github.String("closed-branch")},
+	}
 	client := mock.NewMockedHTTPClient(
-		mock.WithRequestMatch(
-			mock.GetReposPullsByOwnerByRepoByPullNumber,
-			github.PullRequest{
-				State:  github.String("closed"),
-				Merged: github.Bool(false),
-				Head:   &github.PullRequestBranch{Ref: github.String("closed-branch")},
-			},
-		),
+		mock.WithRequestMatch(mock.GetReposPullsByOwnerByRepoByPullNumber, pr),
 		mock.WithRequestMatch(mock.GetReposPullsFilesByOwnerByRepoByPullNumber, []github.CommitFile{
 			{Filename: github.String("README.md")},
 		}),
@@ -737,12 +755,21 @@ func TestGetDiggerConfigForClosedPullRequestWithDeletedHead(t *testing.T) {
 		),
 	)
 	gh := &utils.DiggerGithubClientMockProvider{MockedHTTPClient: client}
+	event := &github.PullRequestEvent{
+		Action:       github.String("closed"),
+		Repo:         source.Repo,
+		Installation: source.Installation,
+		PullRequest:  pr,
+	}
 
-	_, _, _, _, _, _, _, err := getDiggerConfigForPR(
-		gh, 0, nil, payload.Installation.GetID(), "diggerhq/github-job-scheduler",
-		"diggerhq", "github-job-scheduler", "", 1,
-	)
-	assert.ErrorIs(t, err, ErrClosedPullRequestBranchNotFound)
+	assert.NoError(t, handlePullRequestEvent(gh, event, nil, 1))
+	_, err = models.DB.GetDiggerLock(resource)
+	assert.ErrorIs(t, err, gorm.ErrRecordNotFound)
+	delete(locks, resource)
+	for otherResource := range locks {
+		_, err := models.DB.GetDiggerLock(otherResource)
+		assert.NoError(t, err, "expected lock to remain for %s", otherResource)
+	}
 }
 
 func TestJobsTreeWithOneJobsAndTwoProjects(t *testing.T) {

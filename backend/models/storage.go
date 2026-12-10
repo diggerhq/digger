@@ -1890,7 +1890,8 @@ func (db *Database) CreateDiggerLock(resource string, lockId int, orgId uint) (*
 
 func (db *Database) DeleteAllLocksAcquiredByPR(prNumber int, repoFullName string, orgId uint) error {
 	l := DiggerLock{}
-	err := db.GormDB.Where("lock_id=? AND organisation_id=? AND resource LIKE ?", prNumber, orgId, repoFullName+"%").Delete(&l).Error
+	repoPrefix := repoFullName + "#"
+	err := db.GormDB.Where("lock_id=? AND organisation_id=? AND substr(resource, 1, length(?)) = ?", prNumber, orgId, repoPrefix, repoPrefix).Delete(&l).Error
 
 	if err != nil {
 		return fmt.Errorf("could not delete all locks: %v", err)
