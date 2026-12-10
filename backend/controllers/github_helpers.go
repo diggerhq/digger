@@ -633,11 +633,10 @@ func retrieveConfigFromCache(orgId uint, repoFullName string) (string, *digger_c
 	return repoCache.DiggerYmlStr, &config, &projectsGraph, &taConfig, nil
 }
 
-// Special error for when branch is not found after PR merge
-var ErrBranchNotFoundPostMerge = errors.New("branch not found after PR merge")
+var ErrClosedPullRequestBranchNotFound = errors.New("head branch not found for closed pull request")
 
-// handles post-merge branch not found 
-func GetDiggerConfigForBranchWithGracefulHandling(gh utils.GithubClientProvider, installationId int64, repoFullName string, repoOwner string, repoName string, cloneUrl string, branch string, isMerged bool, changedFiles []string, taConfig *tac.AtlantisConfig) (string, *github2.GithubService, *digger_config.DiggerConfig, graph.Graph[string, digger_config.Project], error) {
+// GetDiggerConfigForBranchWithGracefulHandling skips deleted head branches on closed PRs.
+func GetDiggerConfigForBranchWithGracefulHandling(gh utils.GithubClientProvider, installationId int64, repoFullName string, repoOwner string, repoName string, cloneUrl string, branch string, isClosed bool, changedFiles []string, taConfig *tac.AtlantisConfig) (string, *github2.GithubService, *digger_config.DiggerConfig, graph.Graph[string, digger_config.Project], error) {
 	slog.Info("Attempting to get Digger config for branch...",
 		"repoFullName", repoFullName,
 		"primaryBranch", branch,
@@ -649,7 +648,7 @@ func GetDiggerConfigForBranchWithGracefulHandling(gh utils.GithubClientProvider,
 	}
 
 	// check if branch exists before attempting clone
-	if isMerged {
+	if isClosed {
 		branchExists, err := ghService.CheckBranchExists(branch)
 		if err != nil {
 			slog.Warn("Could not check if branch exists, proceeding with clone attempt",
@@ -658,11 +657,11 @@ func GetDiggerConfigForBranchWithGracefulHandling(gh utils.GithubClientProvider,
 				"error", err,
 			)
 		} else if !branchExists {
-			slog.Info("Branch already deleted post-merge, skipping clone",
+			slog.Info("Head branch already deleted for closed PR, skipping clone",
 				"branch", branch,
 				"repoFullName", repoFullName,
 			)
-			return "", ghService, nil, nil, ErrBranchNotFoundPostMerge
+			return "", ghService, nil, nil, ErrClosedPullRequestBranchNotFound
 		}
 	}
 
@@ -671,17 +670,16 @@ func GetDiggerConfigForBranchWithGracefulHandling(gh utils.GithubClientProvider,
 	if err != nil {
 		errMsg := err.Error()
 		isBranchNotFound := strings.Contains(errMsg, "Remote branch") && strings.Contains(errMsg, "not found") ||
-			strings.Contains(errMsg, "couldn't find remote ref") ||
-			strings.Contains(errMsg, "exit status 128")
+			strings.Contains(errMsg, "couldn't find remote ref")
 
-		if isBranchNotFound && isMerged {
-			slog.Warn("Branch not found post-merge",
+		if isBranchNotFound && isClosed {
+			slog.Warn("Head branch not found for closed PR",
 				"branch", branch,
 				"repoFullName", repoFullName,
 			)
-			return "", ghService, nil, nil, ErrBranchNotFoundPostMerge
+			return "", ghService, nil, nil, ErrClosedPullRequestBranchNotFound
 		}
-		
+
 		slog.Error("Problem loading config for branch",
 			"branch", branch,
 			"repoFullName", repoFullName,
@@ -722,8 +720,7 @@ func getDiggerConfigForPR(gh utils.GithubClientProvider, orgId uint, prLabels []
 		return "", nil, nil, nil, nil, nil, nil, fmt.Errorf("error getting github service")
 	}
 
-	var prBranch string
-	prBranch, prCommitSha, _, _, err := ghService.GetBranchName(prNumber)
+	pr, _, err := ghService.Client.PullRequests.Get(context.Background(), repoOwner, repoName, prNumber)
 	if err != nil {
 		slog.Error("Error getting branch name for PR",
 			"prNumber", prNumber,
@@ -733,6 +730,8 @@ func getDiggerConfigForPR(gh utils.GithubClientProvider, orgId uint, prLabels []
 		return "", nil, nil, nil, nil, nil, nil, fmt.Errorf("error getting branch name")
 	}
 
+	prBranch := pr.GetHead().GetRef()
+	prCommitSha := pr.GetHead().GetSHA()
 
 	slog.Debug("Retrieved PR details",
 		"prNumber", prNumber,
@@ -795,36 +794,19 @@ func getDiggerConfigForPR(gh utils.GithubClientProvider, orgId uint, prLabels []
 		"prNumber", prNumber,
 	)
 
-	// Check if PR is merged
-	isMerged := false
-	isMerged, err = ghService.IsMerged(prNumber)
-	if err != nil {
-		slog.Warn("Could not check PR merge status",
-			"prNumber", prNumber,
-			"repoFullName", repoFullName,
-			"error", err,
-		)
-	} else {
-		slog.Debug("PR merge status checked",
-			"prNumber", prNumber,
-			"isMerged", isMerged,
-		)
-	}
-
-	// get config 
 	diggerYmlStr, ghService, config, dependencyGraph, err := GetDiggerConfigForBranchWithGracefulHandling(
-		gh, installationId, repoFullName, repoOwner, repoName, cloneUrl, 
-		prBranch, isMerged, changedFiles, taConfig,
+		gh, installationId, repoFullName, repoOwner, repoName, cloneUrl,
+		prBranch, pr.GetState() == "closed", changedFiles, taConfig,
 	)
 	if err != nil {
-		if errors.Is(err, ErrBranchNotFoundPostMerge) {
-			slog.Info("Branch deleted post-merge, skipping",
+		if errors.Is(err, ErrClosedPullRequestBranchNotFound) {
+			slog.Info("Head branch deleted for closed PR, skipping",
 				"prNumber", prNumber,
 				"branch", prBranch,
 			)
-			return "", nil, nil, nil, nil, nil, nil, ErrBranchNotFoundPostMerge
+			return "", nil, nil, nil, nil, nil, nil, ErrClosedPullRequestBranchNotFound
 		}
-		
+
 		slog.Error("Error loading Digger config from repository",
 			"prNumber", prNumber,
 			"repoFullName", repoFullName,

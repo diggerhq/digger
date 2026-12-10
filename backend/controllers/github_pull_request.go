@@ -129,11 +129,15 @@ func handlePullRequestEvent(gh utils.GithubClientProvider, payload *github.PullR
 
 	diggerYmlStr, ghService, config, projectsGraph, _, _, changedFiles, err := getDiggerConfigForPR(gh, organisationId, prLabelsStr, installationId, repoFullName, repoOwner, repoName, cloneURL, prNumber)
 	if err != nil {
-		if errors.Is(err, ErrBranchNotFoundPostMerge) {
-			slog.Info("Branch deleted post-merge, no action needed",
+		if errors.Is(err, ErrClosedPullRequestBranchNotFound) {
+			slog.Info("Releasing locks for closed PR with a deleted head branch",
 				"prNumber", prNumber,
 				"repoFullName", repoFullName,
 			)
+			if err := models.DB.DeleteAllLocksAcquiredByPR(prNumber, repoFullName, organisationId); err != nil {
+				slog.Error("Failed to release locks for closed PR", "prNumber", prNumber, "repoFullName", repoFullName, "error", err)
+				return err
+			}
 			return nil
 		}
 
