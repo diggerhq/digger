@@ -3,6 +3,7 @@ import { SandboxRunner, RunnerOutput } from "./types.js";
 import { SandboxRunRecord, SandboxRunResult } from "../jobs/jobTypes.js";
 import { logger } from "../logger.js";
 import { findTemplate, getFallbackTemplateId } from "../templateRegistry.js";
+import { summarizePlan } from "./planSummary.js";
 
 export interface E2BRunnerOptions {
   apiKey?: string;
@@ -71,7 +72,7 @@ export class E2BSandboxRunner implements SandboxRunner {
       );
 
       const planJSON = showResult.stdout;
-      const summary = this.summarizePlan(planJSON);
+      const summary = summarizePlan(planJSON);
       const result: SandboxRunResult = {
         hasChanges: summary.hasChanges,
         resourceAdditions: summary.additions,
@@ -314,42 +315,5 @@ export class E2BSandboxRunner implements SandboxRunner {
     }
 
     return { stdout, stderr };
-  }
-
-  private summarizePlan(planJSON: string) {
-    try {
-      const parsed = JSON.parse(planJSON);
-      const changes = parsed?.resource_changes ?? [];
-      let additions = 0;
-      let updates = 0;
-      let destroys = 0;
-
-      for (const change of changes) {
-        const actions: string[] = change?.change?.actions ?? [];
-        if (actions.includes("create")) additions += 1;
-        if (actions.includes("update")) updates += 1;
-        if (actions.includes("delete") || actions.includes("destroy"))
-          destroys += 1;
-        if (actions.includes("replace")) {
-          additions += 1;
-          destroys += 1;
-        }
-      }
-
-      return {
-        hasChanges: additions + updates + destroys > 0,
-        additions,
-        changes: updates,
-        destroys,
-      };
-    } catch (error) {
-      logger.warn({ error }, "failed to parse terraform plan JSON");
-      return {
-        hasChanges: false,
-        additions: 0,
-        changes: 0,
-        destroys: 0,
-      };
-    }
   }
 }

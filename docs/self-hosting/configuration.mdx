@@ -11,7 +11,7 @@ Use it for Docker Compose, Railway, Kubernetes, or other deployment targets.
   Current third-party dependencies:
 
   - WorkOS is required for authentication.
-  - E2B is required if you want to use Remote Runs.
+  - E2B or boxd is required if you want to use Remote Runs.
 
   Future work may enable self-hosting without these requirements.
 </Note>
@@ -50,6 +50,12 @@ For the self-hosted GitHub App flow, see [GitHub App Setup](/self-hosting/github
 | Variable(s) | Used by | Source system | When required | Notes |
 | --- | --- | --- | --- | --- |
 | `E2B_API_KEY`, `E2B_BAREBONES_TEMPLATE_ID` | `sidecar` | E2B | Optional (Remote Runs only) | Needed only if you enable Remote Runs with `SANDBOX_RUNNER=e2b`. |
+
+### boxd (sandboxes)
+
+| Variable(s) | Used by | Source system | When required | Notes |
+| --- | --- | --- | --- | --- |
+| `BOXD_API_KEY` | `sidecar` | boxd | Optional (Remote Runs only) | Needed only if you enable Remote Runs with `SANDBOX_RUNNER=boxd`. Optional: `BOXD_ORG`, `BOXD_REGION`, `BOXD_SNAPSHOT`. See [boxd Setup](/self-hosting/boxd-setup). |
 
 ## Internal consistency variables
 

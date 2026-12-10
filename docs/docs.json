@@ -90,7 +90,8 @@
                   "self-hosting/configuration",
                   "self-hosting/workos-setup",
                   "self-hosting/github-app-setup",
-                  "self-hosting/e2b-setup"
+                  "self-hosting/e2b-setup",
+                  "self-hosting/boxd-setup"
                 ]
               },
               "self-hosting/docker-compose",

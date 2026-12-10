@@ -1,0 +1,46 @@
+---
+title: "boxd Setup"
+description: "Run Remote Runs in boxd machines instead of E2B sandboxes"
+---
+
+Use this guide if you want Remote Runs in a self-hosted OpenTaco deployment to run in [boxd](https://boxd.sh/?ref=digger) machines.
+
+Each plan or apply gets a fresh, isolated boxd machine (a full Ubuntu VM). The sidecar installs the requested Terraform or OpenTofu version, runs the job, and deletes the machine when the job ends. As a fallback, every machine also gets a delete-after timer of the job limit (`BOXD_JOB_TIMEOUT_SECONDS`, default 25 minutes) plus 10 minutes.
+
+<Steps>
+  <Step title="Create a boxd account">
+    Sign up or sign in at [boxd.sh](https://boxd.sh/?ref=digger).
+  </Step>
+
+  <Step title="Create a boxd API key">
+    Create an API key for the org the machines should belong to, and store it in your secret manager:
+
+    ```bash
+    boxd auth keys create opentaco --org <your-org>
+    ```
+
+    You will use this as `BOXD_API_KEY` in your sidecar environment.
+  </Step>
+
+  <Step title="Configure OpenTaco sidecar variables">
+    Set:
+
+    - `SANDBOX_RUNNER=boxd`
+    - `BOXD_API_KEY`
+    - `BOXD_ORG` and `BOXD_REGION` (optional, e.g. `fra` or `nyc`)
+
+    With the Helm chart, put these keys in your own secret and set `sidecar.secret.useExistingSecret: true`.
+
+    Statesman needs no change: keep `OPENTACO_SANDBOX_PROVIDER=e2b` and `OPENTACO_E2B_SIDECAR_URL` pointing at the sidecar. Then restart the sidecar service.
+  </Step>
+
+  <Step title="Optional: start from a snapshot">
+    Without a snapshot, every run downloads its Terraform/OpenTofu version first. To skip that, create a fresh isolated machine (`boxd machine new tf-base --isolated`), install the version your units use as `/usr/local/bin/terraform` (or `tofu`), snapshot it, and set `BOXD_SNAPSHOT` to the snapshot name. A run that asks for another version still installs it.
+
+    <Warning>
+      Every job runs user Terraform on a copy of the snapshot. Build it on a fresh machine with no logins, keys or other files on it.
+    </Warning>
+  </Step>
+</Steps>
+
+All options are listed in the [environment variable reference](/ce/reference/environment-variables#sandbox-sidecar-e2b).

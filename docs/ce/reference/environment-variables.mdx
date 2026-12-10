@@ -381,17 +381,57 @@ Provides sandboxed execution environment for Terraform operations.
   HTTP server port
 </ParamField>
 
-<ParamField path="SANDBOX_RUNNER" type="string" required>
-  Must be set to `e2b`
+<ParamField path="SANDBOX_RUNNER" type="string" default="e2b">
+  Sandbox runner: `e2b` or `boxd`
 </ParamField>
 
-<ParamField path="E2B_API_KEY" type="string" required>
-  E2B API key for authentication
+<ParamField path="E2B_API_KEY" type="string">
+  E2B API key for authentication. Required with `SANDBOX_RUNNER=e2b`
 </ParamField>
 
-<ParamField path="E2B_BAREBONES_TEMPLATE_ID" type="string" required>
-  E2B template ID for runtime environment
+<ParamField path="E2B_BAREBONES_TEMPLATE_ID" type="string">
+  E2B template ID for runtime environment. Required with `SANDBOX_RUNNER=e2b`
 </ParamField>
+
+<Accordion title="boxd Runner Configuration">
+  Used when `SANDBOX_RUNNER=boxd`. See [boxd Setup](/self-hosting/boxd-setup).
+
+  <ParamField path="BOXD_API_KEY" type="string" required>
+    boxd API key
+  </ParamField>
+
+  <ParamField path="BOXD_ORG" type="string">
+    boxd org (name or id) to create machines in
+  </ParamField>
+
+  <ParamField path="BOXD_REGION" type="string">
+    Region for the machines, e.g. `fra` or `nyc`
+  </ParamField>
+
+  <ParamField path="BOXD_SNAPSHOT" type="string">
+    Snapshot to start each machine from, e.g. one with Terraform/OpenTofu installed
+  </ParamField>
+
+  <ParamField path="BOXD_VCPU" type="number">
+    Machine vCPUs, e.g. `4`. Ignored with `BOXD_SNAPSHOT`
+  </ParamField>
+
+  <ParamField path="BOXD_MEMORY" type="string">
+    Machine memory, e.g. `16G`. Ignored with `BOXD_SNAPSHOT`
+  </ParamField>
+
+  <ParamField path="BOXD_LABELS" type="string">
+    Extra machine labels, `key=value,key=value`
+  </ParamField>
+
+  <ParamField path="BOXD_NAME_PREFIX" type="string" default="opentaco-">
+    Machine name prefix
+  </ParamField>
+
+  <ParamField path="BOXD_JOB_TIMEOUT_SECONDS" type="number" default="1500">
+    Limit for a whole job, at most `86400`. Keep it a few minutes below `OPENTACO_E2B_POLL_TIMEOUT`. Each machine is also deleted automatically 10 minutes after this limit
+  </ParamField>
+</Accordion>
 
 ---
 

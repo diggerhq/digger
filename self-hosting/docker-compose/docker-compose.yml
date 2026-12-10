@@ -135,10 +135,7 @@ services:
     environment:
       - NODE_ENV=production
       - PORT=9100
-      - SANDBOX_RUNNER=e2b
-      # E2B Credentials (in env file)
-      # - E2B_API_KEY=
-      # - E2B_BAREBONES_TEMPLATE_ID=
+      # SANDBOX_RUNNER (e2b or boxd) and credentials are in the env file
     ports:
       - "9100:9100"
 
