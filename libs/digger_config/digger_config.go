@@ -914,7 +914,13 @@ func hydrateDiggerConfigYamlWithTerragrunt(configYaml *DiggerConfigYaml, parsing
 		return nil, fmt.Errorf("atlantisConfig.Projects is nil")
 	}
 
-	configYaml.AutoMerge = &atlantisConfig.AutoMerge
+	// terragrunt-atlantis-config only carries the parsing config's autoMerge flag, which is
+	// false when it is unset. Only let it enable auto-merge so that a top-level
+	// auto_merge: true in digger.yml is not silently reset by project generation.
+	if atlantisConfig.AutoMerge {
+		autoMerge := true
+		configYaml.AutoMerge = &autoMerge
+	}
 
 	pathPrefix := ""
 	if parsingConfig.GitRoot != nil {
