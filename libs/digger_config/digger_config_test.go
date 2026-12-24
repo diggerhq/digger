@@ -1670,3 +1670,28 @@ func TestValidateApplyRequirements(t *testing.T) {
 		})
 	}
 }
+
+func TestDiggerGenerateProjectsTerragruntPreservesTopLevelAutoMerge(t *testing.T) {
+	tempDir, teardown := setUp()
+	defer teardown()
+
+	diggerCfg := `
+auto_merge: true
+generate_projects:
+  blocks:
+    - block_name: test1
+      terragrunt: true
+      root_dir: dev
+`
+	defer createFile(path.Join(tempDir, "digger.yml"), diggerCfg)()
+	for _, dir := range []string{"dev/test1", "dev/test2"} {
+		assert.NoError(t, os.MkdirAll(path.Join(tempDir, dir), os.ModePerm))
+		defer createFile(path.Join(tempDir, dir, "main.tf"), "")()
+		defer createFile(path.Join(tempDir, dir, "terragrunt.hcl"), hclFile)()
+	}
+
+	dg, _, _, _, err := LoadDiggerConfig(tempDir, true, nil, nil)
+	assert.NoError(t, err)
+	assert.Greater(t, len(dg.Projects), 0)
+	assert.True(t, dg.AutoMerge, "top-level auto_merge must survive terragrunt project generation")
+}
